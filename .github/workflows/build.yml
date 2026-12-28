@@ -1,0 +1,45 @@
+name: Build mod dari zip
+
+on:
+  push:
+    paths: ['**.zip']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+
+      - name: Ekstrak zip terbaru
+        run: |
+          ZIP=""
+          while IFS= read -r f; do
+            if [ -f "$f" ]; then ZIP="$f"; break; fi
+          done < <(git -c core.quotepath=false log --pretty=format: --name-only -- '*.zip')
+          if [ -z "$ZIP" ]; then echo "Tidak ada file zip di repo"; exit 1; fi
+          echo "Memakai: $ZIP"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/src"
+          GRADLEW=$(find "$RUNNER_TEMP/src" -name gradlew -type f | head -n 1)
+          if [ -z "$GRADLEW" ]; then echo "gradlew tidak ada di dalam zip"; exit 1; fi
+          echo "PROJECT=$(dirname "$GRADLEW")" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          cd "$PROJECT"
+          chmod +x gradlew
+          ./gradlew build
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: mod-jar
+          path: ${{ env.PROJECT }}/build/libs/*.jar
+          if-no-files-found: error
